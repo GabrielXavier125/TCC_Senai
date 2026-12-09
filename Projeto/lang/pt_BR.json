@@ -1,0 +1,19 @@
+{
+    "Forbidden": "Acesso negado",
+    "Not Found": "Página não encontrada",
+    "Page Expired": "Página expirada",
+    "Payment Required": "Pagamento necessário",
+    "Server Error": "Erro no servidor",
+    "Service Unavailable": "Serviço indisponível",
+    "Too Many Requests": "Muitas tentativas",
+    "Unauthorized": "Não autorizado",
+    "Showing": "Mostrando",
+    "to": "a",
+    "of": "de",
+    "results": "resultados",
+    "Pagination Navigation": "Navegação da paginação",
+    "Go to page :page": "Ir para a página :page",
+    "The given data was invalid.": "Os dados informados são inválidos.",
+    "(and :count more error)": "(e mais :count erro)",
+    "(and :count more errors)": "(e mais :count erros)"
+}

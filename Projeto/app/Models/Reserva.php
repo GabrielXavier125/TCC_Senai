@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Model de Reserva de Livros.
  *
- * Representa a solicitação de retirada feita por um coordenador.
- * O almoxarife visualiza as reservas pendentes e dá baixa quando
- * os livros são entregues fisicamente.
+ * Representa a solicitação de retirada feita por um professor.
+ * O almoxarife (ou o coordenador) visualiza as reservas pendentes e
+ * dá baixa quando os livros são entregues fisicamente.
  *
  * Uma reserva pode ser criada mesmo com estoque insuficiente —
- * neste caso, um aviso é gerado para o almoxarife.
+ * neste caso, a quantidade aparece em vermelho para a equipe do estoque,
+ * e a baixa só é permitida quando houver saldo (RN1).
  *
  * @property int            $id
  * @property int            $livro_id
@@ -63,7 +64,7 @@ class Reserva extends Model
     }
 
     /**
-     * O coordenador que fez a reserva.
+     * O professor que fez a reserva.
      */
     public function user(): BelongsTo
     {

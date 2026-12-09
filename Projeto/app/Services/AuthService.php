@@ -27,7 +27,8 @@ class AuthService
                 'id' => $usuario->id,
                 'nome' => $usuario->name,
                 'email' => $usuario->email,
-                'perfil' => $usuario->perfil->value,
+                'perfil' => $usuario->perfil?->value,
+                'materia' => $usuario->materia,
             ],
         ];
     }

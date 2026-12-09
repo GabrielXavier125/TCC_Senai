@@ -6,6 +6,7 @@ use App\Enums\TipoMovimentacao;
 use App\Models\Livro;
 use App\Models\Movimentacao;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,14 +22,16 @@ use Illuminate\Support\Facades\DB;
  *   RN4 - Toda movimentação registra usuário e timestamp
  *   RN5 - Operações em transação (atômicas)
  *   RN6 - Nível mínimo de estoque para alertas
+ *
+ * Concorrência: dentro da transação o livro é relido com
+ * SELECT ... FOR UPDATE (lockForUpdate). Assim, se dois usuários
+ * registrarem saídas do mesmo livro ao mesmo tempo, a segunda
+ * operação espera a primeira terminar e valida o saldo JÁ atualizado.
  */
 class EstoqueService
 {
     /**
      * Registra a entrada de livros no estoque (abastecimento).
-     *
-     * Soma a quantidade ao saldo atual do livro e grava
-     * a movimentação do tipo ENTRADA em transação.
      *
      * @param  Livro  $livro      O livro que está sendo abastecido
      * @param  int    $quantidade Quantidade de livros recebidos (deve ser > 0)
@@ -43,40 +46,30 @@ class EstoqueService
         User $usuario,
         string $observacao = ''
     ): Movimentacao {
-        // RN2: quantidade deve ser positiva
-        if ($quantidade <= 0) {
-            throw new \InvalidArgumentException('A quantidade deve ser maior que zero.');
-        }
+        $this->validarQuantidade($quantidade);
 
-        // RN5: executa tudo em transação — se qualquer passo falhar,
-        // o banco volta ao estado anterior (rollback automático)
         return DB::transaction(function () use ($livro, $quantidade, $usuario, $observacao) {
+            $bloqueado = $this->bloquearLivro($livro);
 
-            // Atualiza o saldo do livro somando a quantidade recebida
-            $livro->increment('saldo_atual', $quantidade);
+            $bloqueado->increment('saldo_atual', $quantidade);
 
-            // Cria o registro da movimentação com todos os dados (RN4)
-            return Movimentacao::create([
-                'livro_id'   => $livro->id,
-                'user_id'    => $usuario->id,
-                'tipo'       => TipoMovimentacao::Entrada,
-                'quantidade' => $quantidade,
-                'observacao' => $observacao ?: null,
-                'data_hora'  => now(), // timestamp automático (RN4)
-            ]);
+            $movimentacao = $this->criarMovimentacao(
+                $bloqueado, $usuario, TipoMovimentacao::Entrada, $quantidade, $observacao
+            );
+
+            $this->sincronizarSaldo($livro, $bloqueado);
+
+            return $movimentacao;
         });
     }
 
     /**
      * Registra a saída de livros do estoque (baixa manual).
      *
-     * Valida o saldo disponível antes de subtrair e grava
-     * a movimentação do tipo SAÍDA em transação.
-     *
      * @param  Livro  $livro      O livro que está sendo retirado
      * @param  int    $quantidade Quantidade de livros retirados (deve ser > 0)
      * @param  User   $usuario    Usuário autenticado que registra a saída
-     * @param  string $observacao Justificativa obrigatória (ex: "Turma T01 - 2026")
+     * @param  string $observacao Justificativa (ex: "Turma T01 - 2026")
      *
      * @throws \InvalidArgumentException se a quantidade for <= 0 (RN2)
      * @throws \DomainException          se o saldo for insuficiente (RN1)
@@ -87,53 +80,88 @@ class EstoqueService
         User $usuario,
         string $observacao = ''
     ): Movimentacao {
-        // RN2: quantidade deve ser positiva
-        if ($quantidade <= 0) {
-            throw new \InvalidArgumentException('A quantidade deve ser maior que zero.');
-        }
+        $this->validarQuantidade($quantidade);
 
-        // RN1: bloqueia saída se não há saldo suficiente
-        if (!$livro->temSaldoSuficiente($quantidade)) {
-            throw new \DomainException(
-                "Estoque insuficiente. Saldo atual: {$livro->saldo_atual} | Solicitado: {$quantidade}."
-            );
-        }
-
-        // RN5: transação garante que saldo e movimentação ficam sempre sincronizados
         return DB::transaction(function () use ($livro, $quantidade, $usuario, $observacao) {
+            $bloqueado = $this->bloquearLivro($livro);
 
-            // Subtrai a quantidade do saldo do livro
-            $livro->decrement('saldo_atual', $quantidade);
+            // RN1: valida com o saldo lido DENTRO da transação (já travado)
+            if (! $bloqueado->temSaldoSuficiente($quantidade)) {
+                throw new \DomainException(
+                    "Estoque insuficiente. Saldo atual: {$bloqueado->saldo_atual} | Solicitado: {$quantidade}."
+                );
+            }
 
-            // Cria o registro da movimentação (RN4)
-            return Movimentacao::create([
-                'livro_id'   => $livro->id,
-                'user_id'    => $usuario->id,
-                'tipo'       => TipoMovimentacao::Saida,
-                'quantidade' => $quantidade,
-                'observacao' => $observacao ?: null,
-                'data_hora'  => now(),
-            ]);
+            $bloqueado->decrement('saldo_atual', $quantidade);
+
+            $movimentacao = $this->criarMovimentacao(
+                $bloqueado, $usuario, TipoMovimentacao::Saida, $quantidade, $observacao
+            );
+
+            $this->sincronizarSaldo($livro, $bloqueado);
+
+            return $movimentacao;
         });
     }
 
     /**
-     * Retorna os livros com saldo abaixo ou igual ao estoque mínimo (RN6).
+     * Retorna os livros com saldo abaixo ou igual ao estoque mínimo (RN6),
+     * ordenados do menor para o maior saldo.
      *
-     * @param  int $minimo Valor mínimo de referência (padrão: usa estoque_minimo do livro)
+     * @param  int|null $minimo Valor de referência. Se null, usa o estoque_minimo de cada livro (padrão 10).
      */
-    public function listarBaixoEstoque(?int $minimo = null): \Illuminate\Database\Eloquent\Collection
+    public function listarBaixoEstoque(?int $minimo = null): Collection
     {
-        $query = Livro::query();
+        return Livro::query()
+            ->when(
+                $minimo !== null,
+                fn ($q) => $q->where('saldo_atual', '<=', $minimo),
+                fn ($q) => $q->whereColumn('saldo_atual', '<=', 'estoque_minimo')
+            )
+            ->orderBy('saldo_atual')
+            ->orderBy('titulo')
+            ->get();
+    }
 
-        if ($minimo !== null) {
-            // Usa o mínimo informado como parâmetro
-            $query->where('saldo_atual', '<=', $minimo);
-        } else {
-            // Usa o estoque_minimo configurado em cada livro (padrão: 10)
-            $query->whereColumn('saldo_atual', '<=', 'estoque_minimo');
+    // =========================================================================
+    // Métodos internos
+    // =========================================================================
+
+    /** RN2: quantidade deve ser positiva */
+    private function validarQuantidade(int $quantidade): void
+    {
+        if ($quantidade <= 0) {
+            throw new \InvalidArgumentException('A quantidade deve ser maior que zero.');
         }
+    }
 
-        return $query->orderBy('saldo_atual')->get();
+    /** Relê o livro travando a linha até o fim da transação (SELECT ... FOR UPDATE). */
+    private function bloquearLivro(Livro $livro): Livro
+    {
+        return Livro::query()->lockForUpdate()->findOrFail($livro->getKey());
+    }
+
+    /** RN4: toda movimentação grava o autor e a data/hora da operação. */
+    private function criarMovimentacao(
+        Livro $livro,
+        User $usuario,
+        TipoMovimentacao $tipo,
+        int $quantidade,
+        string $observacao
+    ): Movimentacao {
+        return Movimentacao::create([
+            'livro_id'   => $livro->id,
+            'user_id'    => $usuario->id,
+            'tipo'       => $tipo,
+            'quantidade' => $quantidade,
+            'observacao' => trim($observacao) !== '' ? trim($observacao) : null,
+            'data_hora'  => now(),
+        ]);
+    }
+
+    /** Mantém a instância recebida pelo chamador com o saldo atualizado. */
+    private function sincronizarSaldo(Livro $original, Livro $atualizado): void
+    {
+        $original->setRawAttributes($atualizado->getAttributes(), sync: true);
     }
 }

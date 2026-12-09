@@ -1,276 +1,158 @@
-# SenaiStock — Documentação de Desenvolvimento
+# SenaiStock — Guia de Desenvolvimento
 
-**Projeto:** Controle de Estoque de Livros Didáticos — SENAI Limeira  
-**Stack:** Laravel 13 + Filament 5.6 + MySQL + Laravel Sanctum  
+**Projeto:** Controle de Estoque de Livros Didáticos, SENAI Limeira
+**Stack:** Laravel 13 + Livewire 4 + Tailwind CSS 4 + MySQL 8 + Laravel Sanctum
 **Autores:** Diogo Scherrer, Gabriel Furtunato, Gabriel Xavier
 
----
-
-## 1. Visão Geral
-
-O SenaiStock é um sistema Back-End (API RESTful) para controle de estoque de livros didáticos do SENAI. Livros chegam ao almoxarifado em remessas e são retirados pelos instrutores para distribuição em sala de aula. O sistema garante rastreabilidade total das entradas e saídas, impedindo rupturas de estoque.
+Este guia é para quem vai **mexer no código**. Banco de dados, endpoints, regras de negócio e telas estão descritos na [documentação técnica](DOCUMENTACAO.md).
 
 ---
 
-## 2. Tecnologias Utilizadas
+## 1. Ambiente de desenvolvimento
 
-| Tecnologia | Versão | Função |
-|---|---|---|
-| PHP | ^8.3 | Linguagem base |
-| Laravel | ^13.0 | Framework Back-End |
-| Filament | ^5.6 | Painel administrativo |
-| Laravel Sanctum | ^4.x | Autenticação API via token |
-| MySQL | — | Banco de dados relacional |
+O ambiente recomendado é o **Laragon** (PHP 8.3, MySQL 8.4, Node.js e Composer já inclusos). Inicie o MySQL pelo Laragon ("Iniciar Tudo") e rode:
 
----
+```bash
+composer setup        # instala tudo, cria o .env e a chave, cria o banco, migra, popula e compila o CSS
+php artisan serve
+```
 
-## 3. Atores e Perfis
+O `composer setup` cria o banco `senaistock` automaticamente se ele não existir. Para trabalhar no visual, use `npm run dev` no lugar do build (o CSS recarrega sozinho).
 
-| Perfil | Permissões |
+> **Só quer usar ou apresentar o sistema?** Clique duas vezes em `Iniciar SenaiStock.bat`, na raiz do repositório (detalhes na [seção 12.1 da documentação](DOCUMENTACAO.md#121-jeito-mais-fácil-clique-duplo-windows)). Esse modo usa um MySQL próprio na porta 3307, separado do banco do Laragon, então **os dados dos dois modos são diferentes**.
+
+| Comando | Para quê |
 |---|---|
-| **ALMOXARIFE** | Cadastrar livros, registrar entradas e saídas de estoque |
-| **COORDENADOR** | Consultar relatórios, monitorar baixo estoque, registrar movimentações |
+| `php artisan test` | Roda todos os testes (SQLite em memória, não mexe no MySQL) |
+| `php artisan test --filter=ReservasTest` | Roda só um arquivo ou teste |
+| `php artisan migrate:fresh --seed` | Recria o banco com os dados de demonstração |
+| `php artisan route:list --except-vendor` | Lista as rotas e os controllers/componentes |
+| `npm run build` | Gera o CSS/JS de produção em `public/build` |
 
 ---
 
-## 4. Banco de Dados
+## 2. Convenções do código
 
-### 4.1 Tabela `users` (modificada)
+### 2.1 Onde colocar cada coisa
 
-| Coluna | Tipo | Detalhe |
+| O quê | Onde | Exemplo |
 |---|---|---|
-| id | INT PK | Auto-incremento |
-| name | VARCHAR(100) | Nome do usuário |
-| email | VARCHAR(150) | Único |
-| senha_hash | VARCHAR(255) | Hash bcrypt |
-| perfil | ENUM | `ALMOXARIFE` \| `COORDENADOR` |
-| email_verified_at | TIMESTAMP | Nullable |
-| created_at | TIMESTAMP | — |
-| updated_at | TIMESTAMP | — |
+| Regra de negócio | `app/Services` | `EstoqueService::registrarSaida()` valida o saldo |
+| Validação de dados da API | `app/Http/Requests` | `SaidaEstoqueRequest` exige `observacao` |
+| Validação de formulário web | método `rules()` do componente Livewire | `Livros\Criar::rules()` |
+| Quem pode fazer o quê | `User` (`podeGerenciarEstoque()`, `temPerfil()`) + middleware `role` | `->middleware('role:almoxarife,coordenador')` |
+| Valores fixos (tipos, status, perfis) | `app/Enums` | `TipoMovimentacao::Saida` |
+| Consultas reutilizáveis | escopos no model | `Livro::visivelPara($user)` |
+| Textos de validação genéricos | `lang/pt_BR/validation.php` | nomes amigáveis dos campos em `attributes` |
 
-### 4.2 Tabela `livros` (nova)
+**Controllers e componentes Livewire devem ser enxutos:** validam a entrada, chamam um *Service* e montam a resposta. Assim a API e a interface web seguem exatamente as mesmas regras.
 
-| Coluna | Tipo | Detalhe |
+### 2.2 Regras de ouro
+
+1. **O saldo só muda pelo `EstoqueService`.** `saldo_atual` está fora do `$fillable` de propósito. Nunca faça `$livro->update(['saldo_atual' => ...])`.
+2. **Autorização no servidor, sempre.** Esconder um botão na view não protege nada: qualquer método público de um componente Livewire pode ser chamado pelo navegador. Toda ação sensível começa com `abort_unless(auth()->user()->..., 403)`.
+3. **Ids de confirmação usam `#[Locked]`** (ex.: `confirmBaixa`), para que o navegador não consiga trocá-los.
+4. **Operações que alteram mais de uma tabela vão numa transação** (`DB::transaction`). Se precisam ler um valor e decidir com base nele (saldo, status), leia com `lockForUpdate()` **dentro** da transação.
+5. **Histórico é imutável.** Não crie edição/exclusão de movimentações. Livros e usuários com histórico não podem ser excluídos.
+6. **Mensagens para o usuário em português.** Escreva as mensagens de validação específicas no próprio Request/componente; as genéricas vêm de `lang/pt_BR`.
+7. **Toasts:** use o trait `App\Livewire\Concerns\ExibeToasts`. Para mensagem na mesma página, `$this->toast('success', '...')`. Se a ação redireciona, use `$this->redirecionarComToast($url, 'success', '...')`, porque o `wire:navigate` troca o `<body>` inteiro e um toast comum sumiria junto com a página antiga.
+8. **Classes CSS montadas em PHP** (ex.: `classesBadge()` nos enums) só entram no CSS se o arquivo estiver nas linhas `@source` de `resources/css/app.css`. Depois de mudar o visual, rode `npm run build`.
+9. **Toda regra nova ganha um teste** em `tests/Feature` (veja os existentes como modelo).
+
+### 2.3 Checklist para criar uma tela ou ação nova
+
+- [ ] Rota em `routes/web.php` (ou `api.php`) dentro do grupo de perfil correto
+- [ ] Se a tela for compartilhada entre perfis: `abort_unless(...)` em **cada** ação sensível do componente
+- [ ] Regra de negócio num *Service*, não no componente
+- [ ] Link no menu lateral (`resources/views/layouts/app.blade.php`) só para os perfis permitidos
+- [ ] Linha nova na matriz de `tests/Feature/Web/AcessoPorPerfilTest.php`
+- [ ] Teste da regra de negócio e da autorização
+- [ ] Atualizar a tabela de permissões em [DOCUMENTACAO.md §5.1](DOCUMENTACAO.md#51-perfis-rf2)
+
+---
+
+## 3. Requisitos: status e evidências
+
+Os requisitos são os do documento oficial (PDF em `Documentação/`). A coluna **Evidência** aponta o teste automatizado que comprova cada um.
+
+### 3.1 Requisitos Funcionais
+
+| RF | Requisito | Status | Evidência |
+|---|---|:---:|---|
+| RF1 | Autenticação (login retorna token; rotas protegidas bloqueiam sem token) | ✅ | `Api/AutenticacaoApiTest` |
+| RF2 | Perfis e permissões (Almoxarife, Coordenador + Professor) | ✅ | `Web/AcessoPorPerfilTest`, `Api/EstoqueApiTest` |
+| RF3 | Cadastro de livros (ISBN único, retorna JSON) | ✅ | `test_coordenador_pode_cadastrar_livro...`, `test_isbn_duplicado_retorna_422` |
+| RF4 | Listagem paginada com filtros | ✅ | `test_listagem_e_paginada_e_filtra_por_titulo` |
+| RF5 | Entrada de estoque | ✅ | `test_entrada_soma_ao_saldo_e_registra_autor_e_data` |
+| RF6 | Saída de estoque (valida saldo, exige observação) | ✅ | `test_saida_maior_que_o_saldo_retorna_422...`, `test_saida_exige_observacao` |
+| RF7 | Consulta de saldo por livro | ✅ | `test_consulta_de_saldo_retorna_dados_do_livro` |
+| RF8 | Baixo estoque (mínimo padrão ou parâmetro, ordenado pelo menor saldo) | ✅ | `test_baixo_estoque_usa_o_minimo...`, `test_baixo_estoque_aceita_parametro_minimo` |
+| RF9 | Histórico com filtros e paginação | ✅ | `test_historico_filtra_por_tipo_e_periodo` |
+| RF10 | Logout revoga o token | ✅ | `test_logout_revoga_o_token` |
+
+### 3.2 Regras de Negócio
+
+| RN | Regra | Status | Evidência |
+|---|---|:---:|---|
+| RN1 | Estoque não fica negativo (inclusive com acessos simultâneos) | ✅ | `EstoqueServiceTest`, `test_baixa_nao_pode_ser_feita_duas_vezes` |
+| RN2 | Quantidade > 0 | ✅ | `test_quantidade_zero_ou_negativa_retorna_422` |
+| RN3 | ISBN único | ✅ | `test_isbn_duplicado_retorna_422` |
+| RN4 | Movimentação registra autor e data/hora | ✅ | `test_entrada_soma_ao_saldo_e_registra_autor_e_data` |
+| RN5 | Operações atômicas | ✅ | `test_baixa_sem_saldo_nao_altera_estoque_nem_status` |
+| RN6 | Nível mínimo de estoque | ✅ | testes de `stock/low` |
+
+### 3.3 Requisitos Não Funcionais
+
+| RNF | Requisito | Como é atendido |
 |---|---|---|
-| id | INT PK | Auto-incremento |
-| titulo | VARCHAR(200) | Obrigatório |
-| isbn | VARCHAR(20) | Único (índice) |
-| materia | VARCHAR(180) | Obrigatório |
-| saldo_atual | INT | DEFAULT 0, CHECK > 0 |
-| estoque_minimo | INT | DEFAULT 10 |
-| created_at | TIMESTAMP | — |
-| updated_at | TIMESTAMP | — |
-
-### 4.3 Tabela `movimentacoes` (nova)
-
-| Coluna | Tipo | Detalhe |
-|---|---|---|
-| id | INT PK | Auto-incremento |
-| livro_id | INT FK | → livros.id |
-| usuario_id | INT FK | → users.id |
-| tipo | ENUM | `ENTRADA` \| `SAIDA` |
-| quantidade | INT UNSIGNED | CHECK > 0 |
-| observacao | TEXT | Nullable |
-| data_hora | TIMESTAMP | Registrado automaticamente |
-| created_at | TIMESTAMP | — |
-| updated_at | TIMESTAMP | — |
-
-**Índices:** `data_hora`, `tipo`, `livro_id`, `usuario_id`
+| RNF1 | API REST, JSON, status HTTP corretos | Todas as rotas `/api/*` respondem JSON, inclusive erros (`bootstrap/app.php`) |
+| RNF2 | Segurança | Sanctum, bcrypt, Form Requests, autorização no servidor, limite de tentativas de login |
+| RNF3 | Qualidade de código | Controllers enxutos, Services, Form Requests, Enums, escopos de consulta |
+| RNF4 | Persistência e integridade | FKs `RESTRICT`, `UNIQUE` no ISBN, colunas `UNSIGNED`, índices |
+| RNF5 | Performance | Paginação, eager loading com colunas selecionadas, índices nos filtros |
+| RNF6 | Versionamento | Git + GitHub |
+| RNF7 | Testabilidade | 98 testes PHPUnit + [coleção Postman](docs/SenaiStock.postman_collection.json) |
 
 ---
 
-## 5. Estrutura de Classes
+## 4. Histórico de desenvolvimento
 
-```
-app/
-├── Enums/
-│   ├── PerfilUsuario.php          # ALMOXARIFE, COORDENADOR
-│   └── TipoMovimentacao.php       # ENTRADA, SAIDA
-│
-├── Models/
-│   ├── User.php                   # +perfil, +movimentacoes()
-│   ├── Livro.php                  # +movimentacoes(), consultarSaldo(), baixoEstoque()
-│   └── Movimentacao.php           # +livro(), +usuario()
-│
-├── Services/
-│   ├── AuthService.php            # login(), logout(), gerarToken(), validarToken()
-│   └── EstoqueService.php         # registrarEntrada(), registrarSaida(),
-│                                  # validarSaldo(), listarBaixoEstoque()
-│
-├── Http/
-│   ├── Controllers/
-│   │   ├── AuthController.php     # POST /login, POST /logout
-│   │   ├── LivroController.php    # GET/POST /livros, GET /livros/{id}
-│   │   ├── EstoqueController.php  # POST /stock/entries, POST /stock/exits,
-│   │   │                          # GET /stock/low
-│   │   └── MovimentacaoController.php  # GET /movimentacoes
-│   │
-│   └── Requests/
-│       ├── LoginRequest.php
-│       ├── StoreLivroRequest.php
-│       ├── EntradaEstoqueRequest.php
-│       └── SaidaEstoqueRequest.php
-│
-└── Filament/
-    ├── Resources/
-    │   ├── LivroResource.php
-    │   └── MovimentacaoResource.php
-    └── Widgets/
-        └── BaixoEstoqueWidget.php
-```
-
----
-
-## 6. Endpoints da API
-
-### Autenticação
-
-| Método | Rota | Perfil | Descrição |
-|---|---|---|---|
-| POST | `/api/auth/login` | Público | Login com email/senha → retorna token |
-| POST | `/api/auth/logout` | Autenticado | Revoga o token atual |
-
-### Livros
-
-| Método | Rota | Perfil | Descrição |
-|---|---|---|---|
-| GET | `/api/livros` | Autenticado | Lista livros com saldo (paginado, filtros: titulo/isbn/materia) |
-| POST | `/api/livros` | Almoxarife / Coordenador | Cadastra novo livro |
-| GET | `/api/livros/{id}` | Autenticado | Detalhes + saldo de um livro |
-| GET | `/api/livros/{id}/saldo` | Autenticado | Consulta apenas o saldo atual |
-
-### Estoque
-
-| Método | Rota | Perfil | Descrição |
-|---|---|---|---|
-| POST | `/api/stock/entries` | Almoxarife / Coordenador | Registra entrada (abastecimento) |
-| POST | `/api/stock/exits` | Almoxarife / Coordenador | Registra saída (baixa manual) |
-| GET | `/api/stock/low` | Autenticado | Lista livros com estoque abaixo do mínimo |
-
-### Movimentações
-
-| Método | Rota | Perfil | Descrição |
-|---|---|---|---|
-| GET | `/api/movimentacoes` | Autenticado | Histórico paginado (filtros: livro, período, tipo, usuário) |
-
----
-
-## 7. Regras de Negócio
-
-| Código | Regra | Implementação |
-|---|---|---|
-| **RN1** | Estoque não pode ficar negativo | `EstoqueService::registrarSaida()` valida `quantidade <= saldo_atual`, retorna HTTP 422 |
-| **RN2** | Quantidade deve ser positiva (> 0) | Form Request com `min:1` |
-| **RN3** | ISBN deve ser único | Migration com `unique()` + Form Request com `unique:livros` |
-| **RN4** | Movimentação deve registrar autor e data | `usuario_id = auth()->id()` e `data_hora = now()` em todo registro |
-| **RN5** | Operações críticas devem ser atômicas | `DB::transaction()` envolvendo atualização de saldo + criação da movimentação |
-| **RN6** | Nível mínimo de estoque | Parâmetro `?minimo=10` na consulta, padrão 10 se não informado |
-
----
-
-## 8. Requisitos Funcionais — Checklist de Implementação
-
-- [x] **RF1** — Autenticação (Login com email/senha, retorna token)
-- [x] **RF2** — Controle de Perfil e Permissões (Almoxarife / Coordenador)
-- [x] **RF3** — Cadastro de Livros (Título, ISBN único, Matéria)
-- [x] **RF4** — Listagem de Livros (paginada, com filtros)
-- [x] **RF5** — Entrada de Estoque (registra ENTRADA, soma ao saldo)
-- [x] **RF6** — Saída de Estoque (registra SAIDA, valida saldo disponível)
-- [x] **RF7** — Consulta de Saldo por Livro
-- [x] **RF8** — Monitoramento de Baixo Estoque (parâmetro `minimo`, padrão 10)
-- [x] **RF9** — Histórico de Movimentações (filtros + paginação)
-- [x] **RF10** — Logout (revoga token)
-
-> Os checkboxes acima serão marcados conforme cada RF for implementado e testado.
-
----
-
-## 9. Requisitos Não Funcionais
-
-| Código | Requisito | Como atendido |
-|---|---|---|
-| **RNF1** | API RESTful, respostas JSON, status HTTP corretos | Controllers retornam `response()->json()` com status semântico |
-| **RNF2** | Segurança: autenticação, hash de senha, validação | Sanctum + bcrypt (padrão Laravel) + Form Requests |
-| **RNF3** | Qualidade de código: PSR, Clean Code, separação de responsabilidades | Controllers finos, lógica em Services, validação em Requests |
-| **RNF4** | Persistência e integridade: chaves, restrições, índices | Migrations com FK, UNIQUE, CHECK, INDEX |
-| **RNF5** | Performance: paginação, consultas filtradas e indexadas | `->paginate()` + índices no DB + query scopes |
-| **RNF6** | Versionamento: Git + commits descritivos | Git local |
-| **RNF7** | Testabilidade: rotas via Insomnia/Postman | Endpoints documentados neste arquivo |
-
----
-
-## 10. Status do Desenvolvimento (Sprints)
-
-### Sprint 1 — Fundação
-- [ ] Instalar Sanctum
-- [ ] Migration: `add_perfil_to_users`
-- [ ] Migration: `create_livros_table`
-- [ ] Migration: `create_movimentacoes_table`
-- [ ] Enums: `PerfilUsuario`, `TipoMovimentacao`
-- [ ] Models: `User`, `Livro`, `Movimentacao`
-
-### Sprint 2 — Autenticação (MUST HAVE)
-- [ ] `AuthService` (login, logout, token)
-- [ ] `AuthController` (POST /login, POST /logout)
-- [ ] `LoginRequest`
-- [ ] Rotas de autenticação
-
-### Sprint 3 — Core de Estoque (MUST HAVE + SHOULD HAVE)
-- [ ] `StoreLivroRequest`, `EntradaEstoqueRequest`, `SaidaEstoqueRequest`
-- [ ] `EstoqueService` (RN1–RN6 implementadas)
-- [ ] `LivroController`
-- [ ] `EstoqueController`
-- [ ] Rotas de livros e estoque
-
-### Sprint 4 — Histórico e Consultas (COULD HAVE)
-- [ ] `MovimentacaoController` (histórico com filtros)
-- [ ] Endpoint baixo estoque (`/api/stock/low`)
-- [ ] Consulta saldo por livro
-
-### Sprint 5 — Painel Filament
-- [ ] `LivroResource` (listar, criar, editar)
-- [ ] `MovimentacaoResource` (histórico visual)
-- [ ] `BaixoEstoqueWidget` no Dashboard
-
-### Sprint 6 — Finalização
-- [ ] `DatabaseSeeder` com usuários de teste (1 Almoxarife, 1 Coordenador)
-- [ ] Ajustes e validações finais
-
----
-
-## 11. Códigos de Resposta HTTP Utilizados
-
-| Status | Situação |
+| Sprint / Fase | Entregas |
 |---|---|
-| 200 | Sucesso em consultas |
-| 201 | Recurso criado com sucesso |
-| 400 | Requisição malformada |
-| 401 | Não autenticado (sem token) |
-| 403 | Sem permissão para a ação |
-| 404 | Recurso não encontrado |
-| 409 | Conflito (ex.: ISBN duplicado) |
-| 422 | Erro de validação ou regra de negócio (ex.: estoque insuficiente) |
+| Levantamento e modelagem | Documento de requisitos (RF/RN/RNF), MoSCoW, diagramas de classe, sequência e banco, protótipo no Figma |
+| Fundação | Laravel 13 + Sanctum, migrations (`users.perfil`, `livros`, `movimentacoes`), enums e models |
+| Autenticação e estoque | `AuthService`, `EstoqueService`, Form Requests, controllers e rotas da API |
+| Histórico e consultas | Histórico com filtros, baixo estoque e consulta de saldo |
+| Interface web | Primeiro com Filament, depois migrada para **Livewire + Tailwind** (mais controle visual) |
+| Reservas e notificações | Reservas em lote, baixa com saída automática, notificações por matéria, gerenciamento de usuários |
+| Revisão de qualidade e segurança | Perfil Professor, autorização no servidor, API sempre em JSON, travas de concorrência, fuso/idioma pt-BR, seeders consistentes, testes automatizados e coleção Postman |
+| Acabamento | Layout responsivo, toasts após redirecionamento, páginas de erro em português, instalação em um comando, diagramas atualizados e limpeza de arquivos antigos |
+| Clique duplo | `Iniciar SenaiStock.bat`: o sistema abre sem o Laragon e sem terminal; atalhos para parar, restaurar dados e criar atalho na Área de Trabalho |
+
+O detalhamento de cada fase está no [log de desenvolvimento](DOCUMENTACAO.md#14-log-de-desenvolvimento).
 
 ---
 
-## 12. Exemplo de Fluxo Principal (Saída de Estoque)
+## 5. Decisões técnicas
 
-```
-1. Almoxarife → POST /api/stock/exits  { livro_id, quantidade, observacao, token }
-2. StockController → valida token (Sanctum middleware)
-3. StockController → delega para EstoqueService::registrarSaida()
-4. EstoqueService → valida permissão do perfil
-5. EstoqueService → valida quantidade > 0 (RN2)
-6. EstoqueService → busca livro, verifica saldo disponível (RN1)
-7.   [saldo suficiente] →
-        DB::transaction:
-          - Livro::saldo_atual -= quantidade
-          - Movimentacao::create(tipo=SAIDA, quantidade, observacao, usuario_id, data_hora)
-        Retorna 200 OK + saldo atualizado + movimentacao
-8.   [saldo insuficiente] →
-        Retorna 422 + "Estoque insuficiente"
-```
+> A explicação completa de cada decisão (tecnologia, segurança, dados e entrega) está na [seção 15 da documentação](DOCUMENTACAO.md#15-decisões-técnicas-por-que-foi-feito-assim). Resumo:
+
+| Decisão | Motivo |
+|---|---|
+| **Livewire em vez de Filament** | Mais controle sobre o visual e menos dependência de um pacote pesado |
+| **Terceiro perfil "Professor"** | O documento define o Coordenador como gestão (monitora e registra movimentações). Usar "coordenador" para os professores contrariava o RF2 |
+| **422 para ISBN duplicado (e não 409)** | Convenção do Laravel: conflito de dados enviados é erro de validação; mantém um formato de erro único |
+| **`saldo_atual` fora do `$fillable`** | Garante que o saldo só muda por movimentação (auditoria sempre confere) |
+| **`lockForUpdate` nas saídas e baixas** | Evita saldo negativo e baixa dupla quando duas pessoas operam ao mesmo tempo |
+| **Seeder calcula o saldo a partir do histórico** | Os dados de demonstração respeitam as mesmas regras do sistema |
+| **Testes em SQLite em memória** | Rápidos e sem risco de apagar o banco de desenvolvimento. A suíte também foi validada em MySQL 8.4 |
 
 ---
 
-*Documentação gerada em 13/05/2026 — atualizada conforme o desenvolvimento avança.*
+## 6. Pendências conhecidas
+
+- [x] **Layout responsivo:** no celular o menu lateral vira uma gaveta aberta pelo botão ☰
+- [x] **Toasts após redirecionamento:** resolvido com flash de sessão (trait `ExibeToasts`)
+- [x] **Limpeza:** removidos os assets antigos do Filament, a pasta `memory/` e o PDF duplicado
+- [x] **Páginas de erro** (403, 404, 419, 429, 500) em português, no visual do sistema
+- [ ] **Documento PDF:** atualizar no arquivo original (Word/Google Docs) seguindo o [roteiro de atualização](docs/ATUALIZACAO_DO_DOCUMENTO_PDF.md). Os diagramas novos já estão em `docs/diagramas/`

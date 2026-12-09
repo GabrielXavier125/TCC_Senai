@@ -100,8 +100,8 @@
                                     <span class="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full"
                                           :class="{
                                               'bg-red-100 text-red-700':    l.saldo === 0,
-                                              'bg-yellow-100 text-yellow-700': l.saldo > 0 && l.saldo <= 5,
-                                              'bg-green-100 text-green-700':   l.saldo > 5
+                                              'bg-yellow-100 text-yellow-700': l.saldo > 0 && l.saldo <= l.minimo,
+                                              'bg-green-100 text-green-700':   l.saldo > l.minimo
                                           }"
                                           x-text="'Saldo: ' + l.saldo"></span>
                                 </button>
@@ -130,10 +130,10 @@
                             <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>
                             Sem estoque disponível
                         </span>
-                    @elseif($livroSaldo <= 5)
+                    @elseif($livroSaldo <= $livroMinimo)
                         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">
                             <span class="w-1.5 h-1.5 rounded-full bg-yellow-500"></span>
-                            Estoque baixo — {{ $livroSaldo }} exemplar(es) disponíveis
+                            Estoque baixo — {{ $livroSaldo }} exemplar(es) disponíveis (mínimo: {{ $livroMinimo }})
                         </span>
                     @else
                         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">

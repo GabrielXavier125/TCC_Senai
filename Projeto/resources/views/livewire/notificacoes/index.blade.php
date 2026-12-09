@@ -1,6 +1,6 @@
 <div>
 
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
             <h1 class="text-2xl font-bold text-gray-900">Notificações</h1>
             <p class="text-sm text-gray-500 mt-1">Avisos de chegada de livros na sua matéria</p>
@@ -9,8 +9,10 @@
 
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         @forelse($notificacoes as $n)
-        <div class="flex items-start gap-4 px-6 py-4 border-b border-gray-50 last:border-0 hover:bg-gray-50 transition-colors
-            {{ is_null($n->read_at) ? 'bg-indigo-50/40' : '' }}">
+        @php $nova = in_array($n->id, $novas, true); @endphp
+        <div wire:key="notificacao-{{ $n->id }}"
+             class="flex items-start gap-4 px-6 py-4 border-b border-gray-50 last:border-0 hover:bg-gray-50 transition-colors
+            {{ $nova ? 'bg-indigo-50/40' : '' }}">
 
             <div class="flex items-center justify-center w-10 h-10 rounded-full bg-green-100 shrink-0 mt-0.5">
                 <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -25,7 +27,7 @@
                         {{ $n->data['materia'] }}
                     </span>
                     <span class="text-xs text-gray-400">{{ $n->created_at->diffForHumans() }}</span>
-                    @if(is_null($n->read_at))
+                    @if($nova)
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700">Nova</span>
                     @endif
                 </div>

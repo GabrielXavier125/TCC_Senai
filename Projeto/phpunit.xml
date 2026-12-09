@@ -19,6 +19,10 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Chave usada SOMENTE nos testes (não é a chave do .env de produção) -->
+        <env name="APP_KEY" value="base64:UdNS0ilH1+f4kwxaVsBwPtnHDi5o4E7Mjs2bvyRCtx4="/>
+        <env name="APP_LOCALE" value="pt_BR"/>
+        <env name="APP_TIMEZONE" value="America/Sao_Paulo"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

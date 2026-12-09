@@ -43,7 +43,7 @@
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
             <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
                 <h2 class="text-sm font-semibold text-gray-800">Baixo Estoque</h2>
-                @if(auth()->user()->isAlmoxarife())
+                @if(auth()->user()->podeGerenciarEstoque())
                     <a href="{{ route('livros.index') }}" wire:navigate class="text-xs text-indigo-600 hover:underline">Ver todos</a>
                 @endif
             </div>
@@ -79,7 +79,7 @@
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
             <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
                 <h2 class="text-sm font-semibold text-gray-800">Movimentações Recentes</h2>
-                @if(auth()->user()->isAlmoxarife())
+                @if(auth()->user()->podeGerenciarEstoque())
                     <a href="{{ route('movimentacoes.index') }}" wire:navigate class="text-xs text-indigo-600 hover:underline">Ver histórico</a>
                 @endif
             </div>
@@ -114,8 +114,8 @@
             @endif
         </div>
 
-        {{-- Reservas pendentes (só almoxarife) --}}
-        @if(auth()->user()->isAlmoxarife() && $reservasPendentes && $reservasPendentes->isNotEmpty())
+        {{-- Reservas pendentes --}}
+        @if($reservasPendentes->isNotEmpty())
         <div class="bg-white rounded-xl border border-amber-200 shadow-sm overflow-hidden xl:col-span-2">
             <div class="px-5 py-4 border-b border-amber-100 flex items-center justify-between">
                 <h2 class="text-sm font-semibold text-amber-800">⚠ Reservas Pendentes</h2>
@@ -125,7 +125,7 @@
                 <thead class="bg-amber-50">
                     <tr>
                         <th class="px-5 py-2.5 text-left text-xs font-semibold text-amber-600 uppercase tracking-wide">Livro</th>
-                        <th class="px-5 py-2.5 text-left text-xs font-semibold text-amber-600 uppercase tracking-wide">Coordenador</th>
+                        <th class="px-5 py-2.5 text-left text-xs font-semibold text-amber-600 uppercase tracking-wide">Professor</th>
                         <th class="px-5 py-2.5 text-center text-xs font-semibold text-amber-600 uppercase tracking-wide">Qtd</th>
                         <th class="px-5 py-2.5 text-left text-xs font-semibold text-amber-600 uppercase tracking-wide">Turma</th>
                     </tr>

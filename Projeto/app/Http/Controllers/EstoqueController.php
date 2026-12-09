@@ -16,58 +16,65 @@ class EstoqueController extends Controller
     // RF5: entrada de estoque
     public function entrada(EntradaEstoqueRequest $request): JsonResponse
     {
-        $livro = Livro::findOrFail($request->livro_id);
+        $livro = Livro::findOrFail($request->integer('livro_id'));
 
         $movimentacao = $this->estoqueService->registrarEntrada(
             livro: $livro,
-            quantidade: $request->quantidade,
+            quantidade: $request->integer('quantidade'),
             usuario: $request->user(),
-            observacao: $request->observacao ?? '',
+            observacao: (string) $request->input('observacao', ''),
         );
 
         return response()->json([
-            'mensagem' => 'Entrada registrada com sucesso.',
-            'saldo_atual' => $livro->fresh()->saldo_atual,
-            'livro' => $livro->fresh(),
-            'movimentacao' => $movimentacao->load('livro', 'user'),
+            'mensagem'     => 'Entrada registrada com sucesso.',
+            'saldo_atual'  => $livro->saldo_atual,
+            'livro'        => $livro,
+            'movimentacao' => $movimentacao->load('livro:id,titulo', 'user:id,name'),
         ], 201);
     }
 
     // RF6: saída de estoque (principal do sistema)
     public function saida(SaidaEstoqueRequest $request): JsonResponse
     {
-        try {
-            $livro = Livro::findOrFail($request->livro_id);
+        $livro = Livro::findOrFail($request->integer('livro_id'));
 
+        try {
             $movimentacao = $this->estoqueService->registrarSaida(
                 livro: $livro,
-                quantidade: $request->quantidade,
+                quantidade: $request->integer('quantidade'),
                 usuario: $request->user(),
-                observacao: $request->observacao,
+                observacao: (string) $request->input('observacao'),
             );
-
-            return response()->json([
-                'mensagem' => 'Saída registrada com sucesso.',
-                'saldo_atual' => $livro->fresh()->saldo_atual,
-                'livro' => $livro->fresh(),
-                'movimentacao' => $movimentacao->load('livro', 'user'),
-            ], 200);
-
         } catch (\DomainException $e) {
             // RN1: estoque insuficiente
             return response()->json(['mensagem' => $e->getMessage()], 422);
         }
+
+        return response()->json([
+            'mensagem'     => 'Saída registrada com sucesso.',
+            'saldo_atual'  => $livro->saldo_atual,
+            'livro'        => $livro,
+            'movimentacao' => $movimentacao->load('livro:id,titulo', 'user:id,name'),
+        ], 200);
     }
 
     // RF8: monitoramento de baixo estoque (RN6)
+    // Sem ?minimo → usa o estoque_minimo de cada livro (padrão 10).
+    // Com ?minimo=N → lista livros com saldo <= N.
     public function baixoEstoque(Request $request): JsonResponse
     {
-        $minimo = $request->has('minimo') ? (int) $request->minimo : null;
+        $request->validate(
+            ['minimo' => ['sometimes', 'integer', 'min:0']],
+            ['minimo.integer' => 'O parâmetro "minimo" deve ser um número inteiro.']
+        );
+
+        $minimo = $request->has('minimo') ? $request->integer('minimo') : null;
 
         $livros = $this->estoqueService->listarBaixoEstoque($minimo);
 
         return response()->json([
-            'total' => $livros->count(),
+            'total'  => $livros->count(),
+            'minimo' => $minimo ?? 'estoque_minimo de cada livro',
             'livros' => $livros,
         ], 200);
     }

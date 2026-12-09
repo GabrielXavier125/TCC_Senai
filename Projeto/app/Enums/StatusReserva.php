@@ -6,13 +6,13 @@ namespace App\Enums;
  * Enum que representa os estados possíveis de uma reserva de livro.
  *
  * Ciclo de vida da reserva:
- *   Pendente → coordenador fez a reserva, aguardando retirada
+ *   Pendente → professor fez a reserva, aguardando retirada
  *   Retirada → almoxarife deu baixa, livros foram entregues
  *   Cancelada → reserva cancelada antes da retirada
  */
 enum StatusReserva: string
 {
-    /** Reserva criada, aguardando retirada pelo coordenador */
+    /** Reserva criada, aguardando retirada pelo professor */
     case Pendente = 'pendente';
 
     /** Reserva concluída — almoxarife registrou a entrega */
@@ -34,14 +34,14 @@ enum StatusReserva: string
     }
 
     /**
-     * Retorna a cor do badge no painel Filament.
+     * Classes Tailwind do badge do status (fundo claro + texto escuro).
      */
-    public function cor(): string
+    public function classesBadge(): string
     {
         return match($this) {
-            self::Pendente  => 'warning',
-            self::Retirada  => 'success',
-            self::Cancelada => 'danger',
+            self::Pendente  => 'bg-yellow-100 text-yellow-700',
+            self::Retirada  => 'bg-green-100 text-green-700',
+            self::Cancelada => 'bg-gray-100 text-gray-500',
         };
     }
 }

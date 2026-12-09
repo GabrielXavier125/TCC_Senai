@@ -4,13 +4,23 @@ namespace App\Livewire\Reservas;
 
 use App\Enums\StatusReserva;
 use App\Models\Reserva;
-use App\Services\EstoqueService;
+use App\Services\ReservaService;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
+/**
+ * Lista de reservas.
+ *
+ *   Gestão (Almoxarife/Coordenador): vê todas, dá baixa e cancela.
+ *   Professor: vê e cancela apenas as próprias reservas pendentes.
+ *
+ * A rota é compartilhada pelos perfis, então CADA ação valida o perfil no
+ * servidor — esconder botões na tela não impede chamadas feitas pelo navegador.
+ */
 #[Layout('layouts.app')]
 #[Title('Reservas')]
 class Index extends Component
@@ -20,15 +30,21 @@ class Index extends Component
     #[Url]
     public string $status = '';
 
-    public ?int $confirmBaixa    = null;
+    /** Ids aguardando confirmação — só o servidor altera (o cliente não pode forjar). */
+    #[Locked]
+    public ?int $confirmBaixa = null;
+
+    #[Locked]
     public ?int $confirmCancelar = null;
 
     public function updatingStatus(): void { $this->resetPage(); }
 
-    // --- Dar Baixa ---
+    // --- Dar Baixa (somente gestão) ---
 
     public function abrirBaixa(int $id): void
     {
+        $this->autorizarGestao();
+
         $this->confirmBaixa = $id;
     }
 
@@ -37,39 +53,32 @@ class Index extends Component
         $this->confirmBaixa = null;
     }
 
-    public function darBaixa(EstoqueService $service): void
+    public function darBaixa(ReservaService $service): void
     {
-        $reserva = Reserva::with('livro')->findOrFail($this->confirmBaixa);
+        $this->autorizarGestao();
 
-        if (!$reserva->livro->temSaldoSuficiente($reserva->quantidade)) {
-            $this->confirmBaixa = null;
-            $this->dispatch('notify', type: 'error',
-                message: "Estoque insuficiente. Saldo: {$reserva->livro->saldo_atual} | Solicitado: {$reserva->quantidade}.");
+        $id = $this->confirmBaixa;
+        $this->confirmBaixa = null;
+
+        if (! $id) {
             return;
         }
 
-        $obs = "Baixa de reserva #{$reserva->id} — {$reserva->user->name}";
-        if ($reserva->observacao) {
-            $obs .= " — {$reserva->observacao}";
+        try {
+            $service->darBaixa($id, auth()->user());
+            $this->dispatch('notify', type: 'success', message: 'Baixa realizada! Saída registrada no estoque.');
+        } catch (\DomainException $e) {
+            // Saldo insuficiente (RN1) ou reserva que já não está pendente
+            $this->dispatch('notify', type: 'error', message: $e->getMessage());
         }
-
-        $service->registrarSaida(
-            livro:      $reserva->livro,
-            quantidade: $reserva->quantidade,
-            usuario:    auth()->user(),
-            observacao: $obs,
-        );
-
-        $reserva->update(['status' => StatusReserva::Retirada, 'data_retirada' => now()]);
-
-        $this->confirmBaixa = null;
-        $this->dispatch('notify', type: 'success', message: 'Baixa realizada! Saída registrada no estoque.');
     }
 
-    // --- Cancelar ---
+    // --- Cancelar (gestão: qualquer reserva | professor: só as próprias) ---
 
     public function abrirCancelar(int $id): void
     {
+        $this->reservaVisivel($id); // 404 se o professor tentar abrir reserva de outro
+
         $this->confirmCancelar = $id;
     }
 
@@ -78,23 +87,59 @@ class Index extends Component
         $this->confirmCancelar = null;
     }
 
-    public function cancelar(): void
+    public function cancelar(ReservaService $service): void
     {
-        Reserva::findOrFail($this->confirmCancelar)->update(['status' => StatusReserva::Cancelada]);
+        $id = $this->confirmCancelar;
         $this->confirmCancelar = null;
-        $this->dispatch('notify', type: 'warning', message: 'Reserva cancelada.');
+
+        if (! $id) {
+            return;
+        }
+
+        try {
+            $service->cancelar($id, auth()->user());
+            $this->dispatch('notify', type: 'warning', message: 'Reserva cancelada.');
+        } catch (\DomainException $e) {
+            $this->dispatch('notify', type: 'error', message: $e->getMessage());
+        }
+    }
+
+    // --- Helpers ---
+
+    private function autorizarGestao(): void
+    {
+        abort_unless(
+            auth()->user()->podeGerenciarEstoque(),
+            403,
+            'Apenas o almoxarife ou o coordenador podem dar baixa em reservas.'
+        );
+    }
+
+    /** Consulta base: professor só enxerga as próprias reservas. */
+    private function consultaVisivel()
+    {
+        return Reserva::query()
+            ->when(auth()->user()->isProfessor(), fn ($q) => $q->where('user_id', auth()->id()));
+    }
+
+    private function reservaVisivel(int $id): Reserva
+    {
+        return $this->consultaVisivel()->find($id)
+            ?? abort(404, 'Reserva não encontrada.');
     }
 
     public function render()
     {
-        $query = Reserva::with(['livro:id,titulo,saldo_atual', 'user:id,name'])
-            ->when($this->status, fn ($q) => $q->where('status', $this->status))
-            ->when(auth()->user()->isCoordenador(), fn ($q) => $q->where('user_id', auth()->id()))
-            ->orderByDesc('data_reserva');
+        $statusValido = in_array($this->status, array_column(StatusReserva::cases(), 'value'), true);
 
-        $reservas      = $query->paginate(20);
+        $reservas = $this->consultaVisivel()
+            ->with(['livro:id,titulo,saldo_atual', 'user:id,name'])
+            ->when($statusValido, fn ($q) => $q->where('status', $this->status))
+            ->orderByDesc('data_reserva')
+            ->paginate(20);
+
         $reservaConfirm = $this->confirmBaixa
-            ? Reserva::with(['livro:id,titulo,saldo_atual', 'user:id,name'])->find($this->confirmBaixa)
+            ? $this->consultaVisivel()->with(['livro:id,titulo,saldo_atual', 'user:id,name'])->find($this->confirmBaixa)
             : null;
 
         return view('livewire.reservas.index', compact('reservas', 'reservaConfirm'));

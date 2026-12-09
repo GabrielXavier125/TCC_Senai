@@ -1,7 +1,7 @@
 <div>
 
     {{-- Cabeçalho --}}
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
             <h1 class="text-2xl font-bold text-gray-900">Usuários</h1>
             <p class="text-sm text-gray-500 mt-1">Gerencie os acessos ao SenaiStock</p>
@@ -30,8 +30,9 @@
             <select wire:model.live="perfil"
                     class="px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <option value="">Todos os perfis</option>
-                <option value="almoxarife">Almoxarife</option>
-                <option value="coordenador">Coordenador / Professor</option>
+                @foreach($perfis as $opcao)
+                    <option value="{{ $opcao->value }}">{{ $opcao->label() }}</option>
+                @endforeach
             </select>
         </div>
 
@@ -53,8 +54,8 @@
                         <td class="px-5 py-3.5">
                             <div class="flex items-center gap-2.5">
                                 <div class="flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold text-white shrink-0
-                                    {{ $u->isAlmoxarife() ? 'bg-amber-500' : 'bg-blue-500' }}">
-                                    {{ strtoupper(substr($u->name, 0, 1)) }}
+                                    {{ $u->perfil?->classeAvatar() ?? 'bg-gray-400' }}">
+                                    {{ mb_strtoupper(mb_substr($u->name, 0, 1)) }}
                                 </div>
                                 <div>
                                     <p class="text-sm font-medium text-gray-900">
@@ -69,8 +70,8 @@
                         <td class="px-5 py-3.5 text-sm text-gray-500">{{ $u->email }}</td>
                         <td class="px-5 py-3.5 text-center">
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold
-                                {{ $u->isAlmoxarife() ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800' }}">
-                                {{ $u->perfil->label() }}
+                                {{ $u->perfil?->classesBadge() ?? 'bg-gray-100 text-gray-700' }}">
+                                {{ $u->perfil?->label() ?? 'Sem perfil' }}
                             </span>
                         </td>
                         <td class="px-5 py-3.5 text-sm text-gray-500">

@@ -34,38 +34,32 @@
         <div>
             <label class="block text-sm font-semibold text-gray-700 mb-2">Perfil de acesso <span class="text-red-500">*</span></label>
 
-            @if($usuario->id === auth()->id())
+            @if($this->editandoASiMesmo())
                 <div class="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                        {{ $usuario->perfil->label() }}
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $usuario->perfil?->classesBadge() }}">
+                        {{ $usuario->perfil?->label() }}
                     </span>
                     <p class="text-xs text-gray-500">Não é possível alterar o perfil do próprio usuário.</p>
                 </div>
             @else
-                <div class="flex gap-3">
-                    <label class="flex-1 flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors
-                        {{ $perfil === 'almoxarife' ? 'border-amber-400 bg-amber-50' : 'border-gray-300 hover:bg-gray-50' }}">
-                        <input type="radio" wire:model.live="perfil" value="almoxarife" class="text-amber-500 focus:ring-amber-400">
-                        <div>
-                            <p class="text-sm font-semibold {{ $perfil === 'almoxarife' ? 'text-amber-800' : 'text-gray-700' }}">Almoxarife</p>
-                            <p class="text-xs text-gray-400">Gerencia estoque e movimentações</p>
-                        </div>
-                    </label>
-                    <label class="flex-1 flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors
-                        {{ $perfil === 'coordenador' ? 'border-blue-400 bg-blue-50' : 'border-gray-300 hover:bg-gray-50' }}">
-                        <input type="radio" wire:model.live="perfil" value="coordenador" class="text-blue-500 focus:ring-blue-400">
-                        <div>
-                            <p class="text-sm font-semibold {{ $perfil === 'coordenador' ? 'text-blue-800' : 'text-gray-700' }}">Professor / Coordenador</p>
-                            <p class="text-xs text-gray-400">Consulta catálogo e faz reservas</p>
-                        </div>
-                    </label>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    @foreach($perfis as $opcao)
+                        <label class="flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors
+                            {{ $perfil === $opcao->value ? 'border-indigo-400 bg-indigo-50' : 'border-gray-300 hover:bg-gray-50' }}">
+                            <input type="radio" wire:model.live="perfil" value="{{ $opcao->value }}" class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
+                            <div>
+                                <p class="text-sm font-semibold {{ $perfil === $opcao->value ? 'text-indigo-900' : 'text-gray-700' }}">{{ $opcao->label() }}</p>
+                                <p class="text-xs text-gray-400">{{ $opcao->descricao() }}</p>
+                            </div>
+                        </label>
+                    @endforeach
                 </div>
                 @error('perfil') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
             @endif
         </div>
 
-        {{-- Matéria (só para coordenador) --}}
-        @if($perfil === 'coordenador')
+        {{-- Matéria (só para professor) --}}
+        @if($perfil === 'professor')
         <div>
             <label class="block text-sm font-semibold text-gray-700 mb-1.5">Matéria que leciona <span class="text-red-500">*</span></label>
             <input type="text" wire:model="materia"

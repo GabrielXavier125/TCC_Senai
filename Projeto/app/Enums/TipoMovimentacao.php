@@ -30,14 +30,13 @@ enum TipoMovimentacao: string
     }
 
     /**
-     * Cor do badge no painel Filament.
-     * Verde para entrada, vermelho para saída.
+     * Classes Tailwind do badge: verde para entrada, vermelho para saída.
      */
-    public function cor(): string
+    public function classesBadge(): string
     {
         return match($this) {
-            self::Entrada => 'success', // verde
-            self::Saida   => 'danger',  // vermelho
+            self::Entrada => 'bg-green-100 text-green-700',
+            self::Saida   => 'bg-red-100 text-red-700',
         };
     }
 }

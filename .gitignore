@@ -28,3 +28,6 @@ Homestead.json
 .env.production
 .phpactor.json
 auth.json
+
+# Atalhos do Windows (criados pelo iniciador; só valem neste computador)
+*.lnk

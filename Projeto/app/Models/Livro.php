@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,12 +29,14 @@ class Livro extends Model
 
     /**
      * Campos que podem ser preenchidos em massa.
+     *
+     * 'saldo_atual' fica de fora de propósito: o saldo só pode mudar
+     * pelo EstoqueService (entrada/saída), nunca por um formulário.
      */
     protected $fillable = [
         'titulo',
         'isbn',
         'materia',
-        'saldo_atual',
         'estoque_minimo',
     ];
 
@@ -62,12 +65,30 @@ class Livro extends Model
     }
 
     /**
-     * Um livro pode ter muitas reservas de coordenadores.
+     * Um livro pode ter muitas reservas de professores.
      * Relacionamento 1:N com a tabela 'reservas'.
      */
     public function reservas(): HasMany
     {
         return $this->hasMany(Reserva::class);
+    }
+
+    // =========================================================================
+    // Escopos de consulta
+    // =========================================================================
+
+    /**
+     * Restringe os livros que o usuário pode ver (RN8):
+     * professor vê apenas os livros da sua matéria; os demais perfis veem todos.
+     *
+     * Uso: Livro::visivelPara($user)->get()
+     */
+    public function scopeVisivelPara(Builder $query, User $user): Builder
+    {
+        return $query->when(
+            $user->isProfessor(),
+            fn (Builder $q) => $q->where('materia', $user->materia)
+        );
     }
 
     // =========================================================================
@@ -90,5 +111,14 @@ class Livro extends Model
     public function temSaldoSuficiente(int $quantidade): bool
     {
         return $this->saldo_atual >= $quantidade;
+    }
+
+    /**
+     * Indica se o livro já tem histórico (movimentações ou reservas).
+     * Livros com histórico não podem ser excluídos (rastreabilidade).
+     */
+    public function possuiHistorico(): bool
+    {
+        return $this->movimentacoes()->exists() || $this->reservas()->exists();
     }
 }

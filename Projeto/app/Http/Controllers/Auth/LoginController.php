@@ -12,7 +12,8 @@ use Illuminate\View\View;
  * Controller responsável pela autenticação de usuários.
  *
  * Gerencia o fluxo de login e logout via sessão (web).
- * Após login bem-sucedido, redireciona para o painel Filament (/admin).
+ * Após login bem-sucedido, redireciona para a tela inicial do perfil:
+ * Almoxarife/Coordenador → Dashboard | Professor → Livros.
  */
 class LoginController extends Controller
 {
@@ -70,14 +71,12 @@ class LoginController extends Controller
     }
 
     /**
-     * Retorna a URL do painel correto para o usuário autenticado.
-     * Almoxarife → /admin | Coordenador → /professor
+     * Retorna a URL da tela inicial do usuário autenticado.
+     * A regra fica centralizada em User::rotaInicial() (também usada na rota "/").
      */
     private function painelDoUsuario(): string
     {
-        return Auth::user()?->isCoordenador()
-            ? route('livros.index')
-            : route('dashboard');
+        return Auth::user()->rotaInicial();
     }
 
     /**

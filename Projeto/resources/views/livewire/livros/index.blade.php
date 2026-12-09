@@ -1,12 +1,21 @@
 <div>
+    @php
+        $podeGerenciar = auth()->user()->podeGerenciarEstoque();
+        $professor     = auth()->user()->isProfessor();
+    @endphp
 
     {{-- Cabeçalho --}}
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
             <h1 class="text-2xl font-bold text-gray-900">Livros</h1>
-            <p class="text-sm text-gray-500 mt-1">Catálogo de livros didáticos do SENAI</p>
+            <p class="text-sm text-gray-500 mt-1">
+                Catálogo de livros didáticos do SENAI
+                @if($professor && auth()->user()->materia)
+                    &mdash; <span class="font-medium text-indigo-600">{{ auth()->user()->materia }}</span>
+                @endif
+            </p>
         </div>
-        @if(auth()->user()->isAlmoxarife())
+        @if($podeGerenciar)
             <a href="{{ route('livros.criar') }}" wire:navigate
                class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -22,13 +31,13 @@
         <div class="px-5 py-4 border-b border-gray-100 flex flex-wrap gap-3">
             <div class="flex-1 min-w-48 relative">
                 <input type="text" wire:model.live.debounce.300ms="search"
-                       placeholder="{{ auth()->user()->isCoordenador() ? 'Buscar por título ou ISBN...' : 'Buscar por título, ISBN ou matéria...' }}"
+                       placeholder="{{ $professor ? 'Buscar por título ou ISBN...' : 'Buscar por título, ISBN ou matéria...' }}"
                        class="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <svg class="absolute left-3 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
             </div>
-            @if(auth()->user()->isAlmoxarife())
+            @if(! $professor)
             <select wire:model.live="materia"
                     class="px-3 py-2 rounded-lg border border-gray-300 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
                 <option value="">Todas as matérias</option>
@@ -49,7 +58,7 @@
                         <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Matéria</th>
                         <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Saldo</th>
                         <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Mínimo</th>
-                        @if(auth()->user()->isAlmoxarife())
+                        @if($podeGerenciar)
                             <th class="px-5 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">Ações</th>
                         @endif
                     </tr>
@@ -71,20 +80,22 @@
                             </span>
                         </td>
                         <td class="px-5 py-3.5 text-center text-sm text-gray-500">{{ $livro->estoque_minimo }}</td>
-                        @if(auth()->user()->isAlmoxarife())
+                        @if($podeGerenciar)
                         <td class="px-5 py-3.5 text-right">
                             <div class="flex items-center justify-end gap-2">
                                 <a href="{{ route('livros.editar', $livro) }}" wire:navigate
                                    class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">Editar</a>
-                                <button wire:click="confirmarExclusao({{ $livro->id }})"
-                                        class="text-xs text-red-500 hover:text-red-700 font-medium">Excluir</button>
+                                @if(auth()->user()->isAlmoxarife())
+                                    <button wire:click="confirmarExclusao({{ $livro->id }})"
+                                            class="text-xs text-red-500 hover:text-red-700 font-medium">Excluir</button>
+                                @endif
                             </div>
                         </td>
                         @endif
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="{{ auth()->user()->isAlmoxarife() ? 6 : 5 }}" class="px-5 py-12 text-center text-gray-400">
+                        <td colspan="{{ $podeGerenciar ? 6 : 5 }}" class="px-5 py-12 text-center text-gray-400">
                             <svg class="w-10 h-10 mx-auto mb-3 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
@@ -116,7 +127,7 @@
                 </div>
                 <h3 class="text-base font-semibold text-gray-900">Excluir livro?</h3>
             </div>
-            <p class="text-sm text-gray-500 mb-6">Esta ação não pode ser desfeita. Livros com movimentações registradas não podem ser excluídos.</p>
+            <p class="text-sm text-gray-500 mb-6">Esta ação não pode ser desfeita. Livros com movimentações ou reservas registradas não podem ser excluídos.</p>
             <div class="flex gap-3 justify-end">
                 <button wire:click="cancelarExclusao"
                         class="px-4 py-2 rounded-lg text-sm font-medium border border-gray-300 text-gray-700 hover:bg-gray-50">

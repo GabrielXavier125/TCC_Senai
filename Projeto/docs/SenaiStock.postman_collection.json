@@ -1,0 +1,374 @@
+{
+  "info": {
+    "name": "SenaiStock API",
+    "description": "Coleção de testes da API RESTful do SenaiStock (RNF7).\n\nComo usar:\n1. Rode `php artisan migrate:fresh --seed` e `php artisan serve`.\n2. Ajuste a variável `base_url` da coleção se necessário (padrão: http://127.0.0.1:8000/api).\n3. Execute as pastas na ordem (Runner do Postman). As requisições de login salvam o token automaticamente na variável `token`.\n\nCada requisição tem testes (aba Tests) que conferem o status HTTP esperado — o relatório do Runner serve como evidência de testes.\n\nUsuários de demonstração (senha: senha123): almoxarife@senai.br, coordenacao@senai.br, prof.redes@senai.br.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000/api" },
+    { "key": "token", "value": "" },
+    { "key": "livro_id", "value": "1" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "1. Autenticação (RF1)",
+      "item": [
+        {
+          "name": "Rota protegida sem token → 401",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{base_url}}/livros"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 401 em JSON', () => {",
+            "  pm.response.to.have.status(401);",
+            "  pm.expect(pm.response.json()).to.have.property('mensagem');",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Login com senha errada → 401",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"almoxarife@senai.br\",\n  \"senha\": \"errada\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 401', () => pm.response.to.have.status(401));"
+          ] } }]
+        },
+        {
+          "name": "Login sem campos → 422",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{base_url}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 422 com erros de validação', () => {",
+            "  pm.response.to.have.status(422);",
+            "  pm.expect(pm.response.json().errors).to.have.property('email');",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Login Almoxarife → 200 (salva token)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"almoxarife@senai.br\",\n  \"senha\": \"senha123\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200 e token', () => {",
+            "  pm.response.to.have.status(200);",
+            "  pm.collectionVariables.set('token', pm.response.json().token);",
+            "  pm.expect(pm.response.json().usuario.perfil).to.eql('almoxarife');",
+            "});"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "2. Livros (RF3, RF4, RF7)",
+      "item": [
+        {
+          "name": "Listar livros (paginado) → 200",
+          "request": { "method": "GET", "url": "{{base_url}}/livros" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200 paginado', () => {",
+            "  pm.response.to.have.status(200);",
+            "  pm.expect(pm.response.json()).to.have.property('data');",
+            "  pm.collectionVariables.set('livro_id', pm.response.json().data[0].id);",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Listar com filtro por matéria → 200",
+          "request": { "method": "GET", "url": { "raw": "{{base_url}}/livros?materia=Programação", "host": ["{{base_url}}"], "path": ["livros"], "query": [{ "key": "materia", "value": "Programação" }] } },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Detalhe do livro → 200",
+          "request": { "method": "GET", "url": "{{base_url}}/livros/{{livro_id}}" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Saldo do livro → 200",
+          "request": { "method": "GET", "url": "{{base_url}}/livros/{{livro_id}}/saldo" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200 com saldo', () => {",
+            "  pm.response.to.have.status(200);",
+            "  pm.expect(pm.response.json()).to.have.property('saldo_atual');",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Livro inexistente → 404",
+          "request": { "method": "GET", "url": "{{base_url}}/livros/999999" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 404', () => pm.response.to.have.status(404));"
+          ] } }]
+        },
+        {
+          "name": "Cadastrar livro → 201",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"titulo\": \"Livro de Teste {{$timestamp}}\",\n  \"isbn\": \"TESTE-{{$timestamp}}\",\n  \"materia\": \"Programação\",\n  \"estoque_minimo\": 5\n}" },
+            "url": "{{base_url}}/livros"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 201, saldo inicial 0', () => {",
+            "  pm.response.to.have.status(201);",
+            "  pm.expect(pm.response.json().saldo_atual).to.eql(0);",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Cadastrar ISBN duplicado → 422 (RN3)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"titulo\": \"Duplicado\",\n  \"isbn\": \"978-85-365-0104-6\",\n  \"materia\": \"Programação\"\n}" },
+            "url": "{{base_url}}/livros"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "3. Estoque (RF5, RF6, RF8)",
+      "item": [
+        {
+          "name": "Entrada de estoque → 201",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"livro_id\": {{livro_id}},\n  \"quantidade\": 10,\n  \"observacao\": \"NF 9999 — teste Postman\"\n}" },
+            "url": "{{base_url}}/stock/entries"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 201', () => pm.response.to.have.status(201));"
+          ] } }]
+        },
+        {
+          "name": "Entrada com quantidade 0 → 422 (RN2)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"livro_id\": {{livro_id}},\n  \"quantidade\": 0\n}" },
+            "url": "{{base_url}}/stock/entries"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ] } }]
+        },
+        {
+          "name": "Saída de estoque → 200",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"livro_id\": {{livro_id}},\n  \"quantidade\": 2,\n  \"observacao\": \"Turma DS-01 — teste Postman\"\n}" },
+            "url": "{{base_url}}/stock/exits"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Saída maior que o saldo → 422 (RN1)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"livro_id\": {{livro_id}},\n  \"quantidade\": 99999,\n  \"observacao\": \"Teste de estoque insuficiente\"\n}" },
+            "url": "{{base_url}}/stock/exits"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 422 com mensagem de estoque insuficiente', () => {",
+            "  pm.response.to.have.status(422);",
+            "  pm.expect(pm.response.json().mensagem).to.include('Estoque insuficiente');",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Saída sem observação → 422",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"livro_id\": {{livro_id}},\n  \"quantidade\": 1\n}" },
+            "url": "{{base_url}}/stock/exits"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ] } }]
+        },
+        {
+          "name": "Baixo estoque (mínimo de cada livro) → 200",
+          "request": { "method": "GET", "url": "{{base_url}}/stock/low" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200 ordenado por menor saldo', () => {",
+            "  pm.response.to.have.status(200);",
+            "  const saldos = pm.response.json().livros.map(l => l.saldo_atual);",
+            "  pm.expect(saldos).to.eql([...saldos].sort((a, b) => a - b));",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Baixo estoque com ?minimo=20 → 200",
+          "request": { "method": "GET", "url": { "raw": "{{base_url}}/stock/low?minimo=20", "host": ["{{base_url}}"], "path": ["stock", "low"], "query": [{ "key": "minimo", "value": "20" }] } },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "4. Histórico (RF9)",
+      "item": [
+        {
+          "name": "Histórico paginado → 200",
+          "request": { "method": "GET", "url": "{{base_url}}/movimentacoes" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200 com autor e livro', () => {",
+            "  pm.response.to.have.status(200);",
+            "  const m = pm.response.json().data[0];",
+            "  pm.expect(m).to.have.property('user');",
+            "  pm.expect(m).to.have.property('livro');",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Histórico filtrado por tipo=saida → 200",
+          "request": { "method": "GET", "url": { "raw": "{{base_url}}/movimentacoes?tipo=saida", "host": ["{{base_url}}"], "path": ["movimentacoes"], "query": [{ "key": "tipo", "value": "saida" }] } },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Somente saídas', () => {",
+            "  pm.response.to.have.status(200);",
+            "  pm.response.json().data.forEach(m => pm.expect(m.tipo).to.eql('saida'));",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Histórico com data inválida → 422",
+          "request": { "method": "GET", "url": { "raw": "{{base_url}}/movimentacoes?data_inicio=31/12/2026", "host": ["{{base_url}}"], "path": ["movimentacoes"], "query": [{ "key": "data_inicio", "value": "31/12/2026" }] } },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 422', () => pm.response.to.have.status(422));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "5. Permissões por perfil (RF2)",
+      "item": [
+        {
+          "name": "Login Professor → 200 (troca o token)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"prof.redes@senai.br\",\n  \"senha\": \"senha123\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => {",
+            "  pm.response.to.have.status(200);",
+            "  pm.collectionVariables.set('token', pm.response.json().token);",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Professor vê só a sua matéria → 200",
+          "request": { "method": "GET", "url": "{{base_url}}/livros" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Apenas livros de Redes', () => {",
+            "  pm.response.to.have.status(200);",
+            "  pm.response.json().data.forEach(l => pm.expect(l.materia).to.eql('Redes'));",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Professor tenta registrar entrada → 403",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"livro_id\": {{livro_id}},\n  \"quantidade\": 1\n}" },
+            "url": "{{base_url}}/stock/entries"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ] } }]
+        },
+        {
+          "name": "Professor tenta ver histórico → 403",
+          "request": { "method": "GET", "url": "{{base_url}}/movimentacoes" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 403', () => pm.response.to.have.status(403));"
+          ] } }]
+        },
+        {
+          "name": "Login Coordenador → 200 (troca o token)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"coordenacao@senai.br\",\n  \"senha\": \"senha123\"\n}" },
+            "url": "{{base_url}}/auth/login"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => {",
+            "  pm.response.to.have.status(200);",
+            "  pm.collectionVariables.set('token', pm.response.json().token);",
+            "});"
+          ] } }]
+        },
+        {
+          "name": "Coordenador registra saída → 200",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"livro_id\": {{livro_id}},\n  \"quantidade\": 1,\n  \"observacao\": \"Turma ADM-02 — teste coordenador\"\n}" },
+            "url": "{{base_url}}/stock/exits"
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "6. Logout (RF10)",
+      "item": [
+        {
+          "name": "Logout → 200",
+          "request": { "method": "POST", "url": "{{base_url}}/auth/logout" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 200', () => pm.response.to.have.status(200));"
+          ] } }]
+        },
+        {
+          "name": "Token revogado não acessa mais → 401",
+          "request": { "method": "GET", "url": "{{base_url}}/livros" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Status 401', () => pm.response.to.have.status(401));"
+          ] } }]
+        }
+      ]
+    }
+  ]
+}

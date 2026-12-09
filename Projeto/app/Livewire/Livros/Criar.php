@@ -3,6 +3,7 @@
 namespace App\Livewire\Livros;
 
 use App\Models\Livro;
+use App\Livewire\Concerns\ExibeToasts;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -11,6 +12,8 @@ use Livewire\Component;
 #[Title('Novo Livro')]
 class Criar extends Component
 {
+    use ExibeToasts;
+
     public string $titulo         = '';
     public string $isbn           = '';
     public string $materia        = '';
@@ -38,10 +41,12 @@ class Criar extends Component
 
     public function salvar()
     {
+        // Defesa em profundidade: a rota já exige role:almoxarife,coordenador
+        abort_unless(auth()->user()->podeGerenciarEstoque(), 403);
+
         $data = $this->validate();
         Livro::create($data);
-        $this->dispatch('notify', type: 'success', message: 'Livro cadastrado com sucesso!');
-        return $this->redirect(route('livros.index'), navigate: true);
+        $this->redirecionarComToast(route('livros.index'), 'success', 'Livro cadastrado com sucesso!');
     }
 
     public function render()

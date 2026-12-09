@@ -7,12 +7,13 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Migration que cria a tabela de reservas de livros.
  *
- * Uma reserva representa a intenção do coordenador de retirar
- * um conjunto de livros do almoxarifado. O almoxarife visualiza
+ * Uma reserva representa a intenção do professor de retirar
+ * um conjunto de livros do almoxarifado. A equipe do estoque visualiza
  * as reservas pendentes e dá baixa quando os livros são entregues.
  *
- * A reserva pode ser criada mesmo com estoque insuficiente —
- * nesse caso, um aviso é gerado para o almoxarife (RN7).
+ * A reserva pode ser criada mesmo com estoque insuficiente — nesse caso
+ * a quantidade aparece em vermelho e a baixa só é permitida quando houver
+ * saldo (RN10). (Comentário atualizado; a estrutura da tabela não mudou.)
  */
 return new class extends Migration
 {

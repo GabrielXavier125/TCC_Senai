@@ -1,15 +1,15 @@
 <div>
 
-    <div class="flex items-center justify-between mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
             <h1 class="text-2xl font-bold text-gray-900">
-                {{ auth()->user()->isAlmoxarife() ? 'Reservas' : 'Minhas Reservas' }}
+                {{ auth()->user()->podeGerenciarEstoque() ? 'Reservas' : 'Minhas Reservas' }}
             </h1>
             <p class="text-sm text-gray-500 mt-1">
-                {{ auth()->user()->isAlmoxarife() ? 'Gerencie todas as reservas de livros' : 'Acompanhe suas reservas' }}
+                {{ auth()->user()->podeGerenciarEstoque() ? 'Gerencie todas as reservas de livros' : 'Acompanhe suas reservas' }}
             </p>
         </div>
-        @if(auth()->user()->isCoordenador())
+        @if(auth()->user()->isProfessor())
             <a href="{{ route('reservas.nova') }}" wire:navigate
                class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -24,7 +24,7 @@
 
         {{-- Filtro status --}}
         <div class="px-5 py-4 border-b border-gray-100">
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
                 @foreach(['' => 'Todas', 'pendente' => 'Pendentes', 'retirada' => 'Retiradas', 'cancelada' => 'Canceladas'] as $val => $label)
                 <button wire:click="$set('status', '{{ $val }}')"
                         class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors
@@ -41,8 +41,8 @@
                     <tr>
                         <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Reservado em</th>
                         <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Livro</th>
-                        @if(auth()->user()->isAlmoxarife())
-                            <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Coordenador</th>
+                        @if(auth()->user()->podeGerenciarEstoque())
+                            <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Professor</th>
                         @endif
                         <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Qtd.</th>
                         <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
@@ -61,7 +61,7 @@
                             <p class="text-sm font-medium text-gray-800 max-w-xs truncate">{{ $r->livro->titulo }}</p>
                             <p class="text-xs text-gray-400">Saldo: {{ $r->livro->saldo_atual }}</p>
                         </td>
-                        @if(auth()->user()->isAlmoxarife())
+                        @if(auth()->user()->podeGerenciarEstoque())
                             <td class="px-5 py-3.5 text-sm text-gray-600">{{ $r->user->name }}</td>
                         @endif
                         <td class="px-5 py-3.5 text-center">
@@ -71,14 +71,7 @@
                             </span>
                         </td>
                         <td class="px-5 py-3.5 text-center">
-                            @php
-                                $statusCores = [
-                                    'pendente'  => 'bg-yellow-100 text-yellow-700',
-                                    'retirada'  => 'bg-green-100 text-green-700',
-                                    'cancelada' => 'bg-gray-100 text-gray-500',
-                                ];
-                            @endphp
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $statusCores[$r->status->value] }}">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $r->status->classesBadge() }}">
                                 {{ $r->status->label() }}
                             </span>
                         </td>
@@ -86,7 +79,7 @@
                         <td class="px-5 py-3.5 text-right">
                             @if($r->isPendente())
                                 <div class="flex items-center justify-end gap-2">
-                                    @if(auth()->user()->isAlmoxarife())
+                                    @if(auth()->user()->podeGerenciarEstoque())
                                         <button wire:click="abrirBaixa({{ $r->id }})"
                                                 class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium bg-green-600 hover:bg-green-700 text-white transition-colors">
                                             Dar Baixa
@@ -104,7 +97,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="{{ auth()->user()->isAlmoxarife() ? 7 : 6 }}" class="px-5 py-12 text-center text-gray-400">
+                        <td colspan="{{ auth()->user()->podeGerenciarEstoque() ? 7 : 6 }}" class="px-5 py-12 text-center text-gray-400">
                             <svg class="w-10 h-10 mx-auto mb-3 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/>
                             </svg>

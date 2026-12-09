@@ -3,6 +3,7 @@
 namespace App\Livewire\Livros;
 
 use App\Models\Livro;
+use App\Livewire\Concerns\ExibeToasts;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -11,6 +12,8 @@ use Livewire\Component;
 #[Title('Editar Livro')]
 class Editar extends Component
 {
+    use ExibeToasts;
+
     public Livro  $livro;
     public string $titulo         = '';
     public string $isbn           = '';
@@ -48,10 +51,12 @@ class Editar extends Component
 
     public function salvar()
     {
+        // Defesa em profundidade: a rota já exige role:almoxarife,coordenador
+        abort_unless(auth()->user()->podeGerenciarEstoque(), 403);
+
         $data = $this->validate();
         $this->livro->update($data);
-        $this->dispatch('notify', type: 'success', message: 'Livro atualizado com sucesso!');
-        return $this->redirect(route('livros.index'), navigate: true);
+        $this->redirecionarComToast(route('livros.index'), 'success', 'Livro atualizado com sucesso!');
     }
 
     public function render()

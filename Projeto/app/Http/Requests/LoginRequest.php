@@ -2,14 +2,14 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Validação do login via API (RF1).
+ * Campos esperados no corpo JSON: { "email": "...", "senha": "..." }
+ */
 class LoginRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
@@ -27,7 +27,7 @@ class LoginRequest extends FormRequest
     {
         return [
             'email.required' => 'O campo e-mail é obrigatório.',
-            'email.email' => 'Informe um e-mail válido.',
+            'email.email'    => 'Informe um e-mail válido.',
             'senha.required' => 'O campo senha é obrigatório.',
         ];
     }
